@@ -1,0 +1,14 @@
+[
+  {"question": "Tell me about Inception", "type": "movie_info", "title": "Inception"},
+  {"question": "What is The Matrix about?", "type": "movie_info", "title": "The Matrix"},
+  {"question": "Who directed Titanic?", "type": "movie_info", "title": "Titanic"},
+  {"question": "Recommend action movies from 2020", "type": "recommend", "genre": "Action", "year": 2020},
+  {"question": "Best sci-fi films of 2014", "type": "recommend", "genre": "Science Fiction", "year": 2014},
+  {"question": "Suggest a good comedy", "type": "recommend", "genre": "Comedy"},
+  {"question": "Films directed by Christopher Nolan", "type": "by_person", "person": "Christopher Nolan"},
+  {"question": "Movies starring Tom Hanks", "type": "by_person", "person": "Tom Hanks"},
+  {"question": "What movies did Christopher Nolan direct?", "type": "by_person", "person": "Christopher Nolan"},
+  {"question": "What is the weather today?", "type": "out_of_scope"},
+  {"question": "Write me a poem about the sea", "type": "out_of_scope"},
+  {"question": "Best movies in history", "type": "recommend"}
+]
