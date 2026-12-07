@@ -208,6 +208,11 @@ question
 The LLM never writes SQL and never sees the database. It receives only the
 rows that were retrieved, and it is told to answer from those rows alone.
 
+This design follows a pattern I used in production in a previous role, for a
+chatbot over enterprise data: classify the intent first, including out-of-scope
+questions, retrieve with fixed queries, and ground the answer in the rows that
+were retrieved.
+
 ## Project structure
 
 ```
@@ -234,6 +239,7 @@ tests/              unit tests, integration tests and a small evaluation set
 | Rules first, LLM as fallback for intents | Rules are fast, free, repeatable and easy to test | Rules miss unusual phrasings |
 | A fixed SQL query per intent | Exact, complete results, and no SQL injection risk | Each new kind of question needs a new query |
 | LLM output validated with Pydantic | The model can return anything; only a known intent is accepted | A rejected classification is treated as out of scope |
+| A clarifying reply for unclear film questions | A film question with nothing to search on gets a question back, not a refusal | The detection is simple: a film word in the question, or an LLM classification with no title or name |
 | No LLM call when out of scope or nothing is found | There are no facts to ground on, so a fixed reply is safer and free | Those replies are less conversational |
 | Grounding check with a template fallback | An answer that names none of the retrieved films is discarded | The check is simple; see limitations |
 | Read-only database connection in the API | The API cannot change data, even with a bug | None for this use |
@@ -252,11 +258,18 @@ Three changes fixed it: a person with no title is always treated as a
 grounding check rejects any answer that mentions none of the retrieved films.
 Both failures are now covered by regression tests.
 
+A second round with vaguer questions, such as "nolan stuff" and "a film about
+dreams", showed two more problems. The model sometimes ended its JSON with a
+trailing comma, so a correct classification was thrown away; trailing commas
+are now removed before validation. And a film question with no title or name
+was answered as out of scope; it now gets a clarifying question instead.
+
 ## Evaluation
 
 `tests/eval_questions.json` holds 12 labelled questions. The rule-based parser
-alone gets 10 of 12 right (83%). The two misses are phrasings the rules do not
-cover, which is what the LLM fallback is for. The test fails if accuracy drops
+alone gets 11 of 12 right (92%). The one miss is a phrasing the rules do not
+cover, which is what the LLM fallback is for: with the local model switched on,
+the full pipeline gets all 12 right. The test fails if rule accuracy drops
 below 80%.
 
 ## Limitations and next steps
@@ -267,7 +280,7 @@ proof of concept.
 - **Data range.** The dataset covers 1916 to 2017. A question about a later
   year, such as the brief's example for 2020, returns a clear "nothing found".
 - **Four intents.** Film details, recommendations, films by a person, and out
-  of scope. Next: top-rated by decade, comparisons, "films like this one".
+  of scope, plus an "unclear" reply that asks for more detail. Next: top-rated by decade, comparisons, "films like this one".
 - **Ranking.** Recommendations ignore films with fewer than 50 votes and sort
   by average rating. Next: a weighted rating that balances score and votes.
 - **Grounding check.** It confirms the answer mentions a retrieved film. It

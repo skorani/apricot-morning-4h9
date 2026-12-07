@@ -1,6 +1,7 @@
 """Use an LLM to write the answer and to classify hard questions, with safe fallbacks."""
 import json
 import logging
+import re
 
 from openai import OpenAI
 from pydantic import ValidationError
@@ -14,6 +15,10 @@ OUT_OF_SCOPE_ANSWER = (
     "I can only help with questions about films, such as details of a film "
     "or recommendations by genre, year, director or actor."
 )
+CLARIFY_ANSWER = (
+    "I am not sure which film you mean. Can you give me a title, a genre, a year, "
+    "or the name of a director or actor?"
+)
 
 ANSWER_PROMPT = (
     "You are a friendly, knowledgeable film assistant. Answer the user's question using ONLY the films "
@@ -23,8 +28,9 @@ ANSWER_PROMPT = (
     "Style: start by answering the question directly. For one film, give the year, the director, "
     "the main cast and a one-sentence summary of the plot in your own words. For a list, name each film "
     "with its year and one short reason to watch it, taken from its genres, rating or plot. "
-    "Write ratings in the form 8.1/10. Keep the answer under 120 words, and end with one short "
-    "follow-up question."
+    "Write ratings in the form 8.1/10. Keep the answer under 120 words. End with one line that starts "
+    "with 'You can also ask:' and gives one complete example question about a genre, director or actor "
+    "that appears in the data."
 )
 
 CLASSIFY_PROMPT = (
@@ -57,6 +63,8 @@ def template_answer(intent: Intent, movies: list[dict]) -> str:
     """Write a plain answer without an LLM."""
     if intent.type == IntentType.OUT_OF_SCOPE:
         return OUT_OF_SCOPE_ANSWER
+    if intent.type == IntentType.UNCLEAR:
+        return CLARIFY_ANSWER
     if not movies:
         return "I could not find any films in my data that match your question. Would you like to try another one?"
     if intent.type == IntentType.MOVIE_INFO and len(movies) == 1:
@@ -121,9 +129,12 @@ def generate_answer(
 
 
 def extract_json(text: str) -> str:
-    """Return the part of the text from the first '{' to the last '}'."""
+    """Return the part of the text from the first '{' to the last '}', without trailing commas."""
     start, end = text.find("{"), text.rfind("}")
-    return text[start : end + 1] if start != -1 and end > start else text
+    if start == -1 or end <= start:
+        return text
+    # Small models often put a comma before the closing bracket, which is not valid JSON.
+    return re.sub(r",\s*([}\]])", r"\1", text[start : end + 1])
 
 
 def classify_intent(
@@ -157,8 +168,9 @@ def classify_intent(
     # A person with no title means "films by this person", whatever type the LLM picked.
     if intent.person and not intent.title and intent.type != IntentType.OUT_OF_SCOPE:
         intent.type = IntentType.BY_PERSON
+    # The LLM saw a film question but found no title or name to search for: ask the user.
     if intent.type == IntentType.MOVIE_INFO and not intent.title:
-        return None
+        return Intent(type=IntentType.UNCLEAR)
     if intent.type == IntentType.BY_PERSON and not intent.person:
-        return None
+        return Intent(type=IntentType.UNCLEAR)
     return intent
