@@ -36,6 +36,7 @@ def test_movie_info(question, expected_title):
         ("Suggest a good thriller", "Thriller", None),
         ("Any horror movies from 1999?", "Horror", 1999),
         ("What are the best movies?", None, None),
+        ("Best movies in history", None, None),
         ("movies from 2015", None, 2015),
         ("Tell me about action movies from 2015", "Action", 2015),
     ],
@@ -69,6 +70,11 @@ def test_by_person(question, person):
 )
 def test_out_of_scope(question):
     assert parse_intent(question, GENRES).type == IntentType.OUT_OF_SCOPE
+
+
+@pytest.mark.parametrize("question", ["a film about dreams", "movies with high ratings", "What movies did he make?"])
+def test_film_question_with_nothing_to_search_is_unclear(question):
+    assert parse_intent(question, GENRES).type == IntentType.UNCLEAR
 
 
 def test_limit_is_read_and_capped():

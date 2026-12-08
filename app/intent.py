@@ -9,6 +9,7 @@ class IntentType(str, Enum):
     MOVIE_INFO = "movie_info"
     RECOMMEND = "recommend"
     BY_PERSON = "by_person"
+    UNCLEAR = "unclear"
     OUT_OF_SCOPE = "out_of_scope"
 
 
@@ -64,7 +65,8 @@ def find_year(text: str) -> int | None:
 
 def find_genre(text: str, known_genres: list[str]) -> str | None:
     """Return the genre mentioned in the text, using the genres stored in the database."""
-    lowered = text.lower()
+    # "the best movies in history" means "of all time", not the History genre.
+    lowered = re.sub(r"\bin history\b", " ", text.lower())
     for alias, genre in GENRE_ALIASES.items():
         if genre in known_genres and re.search(rf"\b{re.escape(alias)}\b", lowered):
             return genre
@@ -132,5 +134,9 @@ def parse_intent(question: str, known_genres: list[str]) -> Intent:
     if genre or (has_movie_word and (asks_to_recommend or year)):
         return Intent(type=IntentType.RECOMMEND, genre=genre, year=year, limit=find_limit(text))
 
-    # 4. Everything else.
+    # 4. About films, but with nothing to search on: the reply asks the user for more detail.
+    if has_movie_word:
+        return Intent(type=IntentType.UNCLEAR)
+
+    # 5. Everything else.
     return Intent(type=IntentType.OUT_OF_SCOPE)

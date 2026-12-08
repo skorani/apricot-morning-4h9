@@ -3,9 +3,7 @@ import logging
 import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
-
 from fastapi import Depends, FastAPI, HTTPException
-
 from app.config import Settings, get_settings
 from app.db import get_connection
 from app.pipeline import answer_question

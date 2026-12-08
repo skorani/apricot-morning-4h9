@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 from app.config import Settings
 from app.intent import IntentType
-from app.llm import OUT_OF_SCOPE_ANSWER
+from app.llm import CLARIFY_ANSWER, OUT_OF_SCOPE_ANSWER
 from app.pipeline import answer_question
 
 
@@ -82,3 +82,28 @@ def test_ungrounded_llm_answer_is_not_returned(conn):
     client = FakeClient(["Christopher Nolan directed Memento."])
     reply = answer_question("Films directed by Christopher Nolan", conn, settings(True), client)
     assert reply.used_llm is False and "Memento" not in reply.answer and "Inception" in reply.answer
+
+
+def test_unclear_film_question_gets_a_clarifying_reply(conn):
+    reply = answer_question("a film about dreams", conn, settings())
+    assert reply.intent.type == IntentType.UNCLEAR
+    assert reply.movies == [] and reply.used_llm is False and reply.answer == CLARIFY_ANSWER
+
+
+def test_llm_cannot_turn_a_film_question_into_out_of_scope(conn):
+    client = FakeClient(['{"type": "out_of_scope"}'])
+    reply = answer_question("a film about dreams", conn, settings(True), client)
+    assert reply.intent.type == IntentType.UNCLEAR and reply.answer == CLARIFY_ANSWER
+
+
+def test_llm_without_a_title_gets_a_clarifying_reply(conn):
+    client = FakeClient(['{"type": "movie_info", "title": null, "genre": "Adventure"}'])
+    reply = answer_question("that one with the ship that sinks", conn, settings(True), client)
+    assert reply.intent.type == IntentType.UNCLEAR and reply.answer == CLARIFY_ANSWER and client.calls == 1
+
+
+def test_llm_reply_with_a_trailing_comma_is_still_used(conn):
+    client = FakeClient(['{ "type": "recommend", "person": "Leonardo DiCaprio", }', "He stars in Inception."])
+    reply = answer_question("anything with Leonardo DiCaprio", conn, settings(True), client)
+    assert reply.intent.type == IntentType.BY_PERSON
+    assert [m.title for m in reply.movies] == ["Inception"] and reply.used_llm is True

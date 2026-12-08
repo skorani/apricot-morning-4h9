@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 from app.config import Settings
 from app.intent import Intent, IntentType
-from app.llm import OUT_OF_SCOPE_ANSWER, classify_intent, generate_answer, template_answer
+from app.llm import CLARIFY_ANSWER, OUT_OF_SCOPE_ANSWER, classify_intent, generate_answer, template_answer
 
 GENRES = ["Action", "Comedy", "Science Fiction"]
 MOVIE = {
@@ -88,9 +88,23 @@ def test_classify_accepts_valid_json_even_with_text_around_it():
 
 
 def test_classify_rejects_bad_output():
-    for reply in ['{"type": "weather"}', "I cannot help", '{"type": "recommend", "year": "soon"}',
-                  '{"type": "movie_info", "title": null}', '{"type": "by_person"}', ""]:
+    for reply in ['{"type": "weather"}', "I cannot help", '{"type": "recommend", "year": "soon"}', ""]:
         assert classify_intent("q", GENRES, settings(), FakeClient(reply=reply)) is None
+
+
+def test_classify_accepts_a_trailing_comma():
+    """Found with the real model: it wrote '"person": "Nolan", }', which is not valid JSON."""
+    intent = classify_intent("nolan stuff", GENRES, settings(), FakeClient(reply='{ "type": "recommend", "person": "Nolan", }'))
+    assert intent.type == IntentType.BY_PERSON and intent.person == "Nolan"
+
+
+def test_classify_without_a_title_or_a_name_is_unclear():
+    for reply in ['{"type": "movie_info", "title": null}', '{"type": "by_person"}']:
+        assert classify_intent("q", GENRES, settings(), FakeClient(reply=reply)).type == IntentType.UNCLEAR
+
+
+def test_template_asks_for_more_detail_when_unclear():
+    assert template_answer(Intent(type=IntentType.UNCLEAR), []) == CLARIFY_ANSWER
 
 
 def test_classify_drops_an_unknown_genre():

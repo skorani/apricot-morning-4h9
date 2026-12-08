@@ -21,9 +21,10 @@ def answer_question(
 
     # Step 1: understand the question. Rules first; the LLM only if the rules give up.
     intent = parse_intent(question, genres)
-    if intent.type == IntentType.OUT_OF_SCOPE:
+    if intent.type in (IntentType.OUT_OF_SCOPE, IntentType.UNCLEAR):
         llm_intent = classify_intent(question, genres, settings, client)
-        if llm_intent is not None:
+        # The LLM can find a real intent, but it cannot turn a film question into "out of scope".
+        if llm_intent is not None and llm_intent.type != IntentType.OUT_OF_SCOPE:
             intent = llm_intent
 
     # Step 2: find the films with a fixed query.
