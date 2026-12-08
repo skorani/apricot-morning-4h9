@@ -20,3 +20,5 @@ data/*.db
 # Data is downloaded and built locally, not committed
 data/*.csv
 data/*.db
+
+.DS_Store
