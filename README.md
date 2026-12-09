@@ -14,15 +14,16 @@ The API also runs with no LLM at all. In that case it answers with plain templat
 
 ## Setup
 
-1. Create a virtual environment and install the dependencies:
+1. Create a virtual environment and install the dependencies. Check first that
+   `python3 --version` prints 3.11 or later.
 
    ```bash
-   python -m venv .venv
+   python3 -m venv .venv
    source .venv/bin/activate
    pip install -r requirements.txt
    ```
 
-   On Windows, activate with `.venv\Scripts\activate`.
+   On Windows, use `python -m venv .venv` and activate with `.venv\Scripts\activate`.
 
 2. Download the TMDB 5000 dataset into `data/`:
 
