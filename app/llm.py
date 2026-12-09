@@ -59,13 +59,19 @@ def describe_movie(movie: dict) -> str:
     return line
 
 
-def template_answer(intent: Intent, movies: list[dict]) -> str:
+def template_answer(intent: Intent, movies: list[dict], data_years: tuple[int, int] | None = None) -> str:
     """Write a plain answer without an LLM."""
     if intent.type == IntentType.OUT_OF_SCOPE:
         return OUT_OF_SCOPE_ANSWER
     if intent.type == IntentType.UNCLEAR:
         return CLARIFY_ANSWER
     if not movies:
+        # If the year is outside the data, say which years the data covers.
+        if intent.year and data_years and not data_years[0] <= intent.year <= data_years[1]:
+            return (
+                f"I could not find any films from {intent.year}. My data covers films released "
+                f"from {data_years[0]} to {data_years[1]}. Please ask again with a year in that range."
+            )
         return "I could not find any films in my data that match your question. Would you like to try another one?"
     if intent.type == IntentType.MOVIE_INFO and len(movies) == 1:
         movie = movies[0]
@@ -101,12 +107,13 @@ def is_grounded(answer: str, movies: list[dict]) -> bool:
     return any(movie["title"].lower() in lowered for movie in movies)
 
 def generate_answer(
-    question: str, intent: Intent, movies: list[dict], settings: Settings, client: OpenAI | None = None
+    question: str, intent: Intent, movies: list[dict], settings: Settings, client: OpenAI | None = None,
+    data_years: tuple[int, int] | None = None,
 ) -> tuple[str, bool]:
     """Return the answer and whether the LLM wrote it."""
     # No LLM call when there is nothing to ground the answer on.
     if intent.type == IntentType.OUT_OF_SCOPE or not movies or not settings.llm_enabled:
-        return template_answer(intent, movies), False
+        return template_answer(intent, movies, data_years), False
     try:
         client = client or make_client(settings)
         data = json.dumps([compact(movie) for movie in movies], ensure_ascii=False)

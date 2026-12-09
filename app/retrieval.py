@@ -15,6 +15,10 @@ def list_genres(conn: sqlite3.Connection) -> list[str]:
     """Return every genre name in the database."""
     return [row["name"] for row in conn.execute("SELECT name FROM genres ORDER BY name")]
 
+def year_range(conn: sqlite3.Connection) -> tuple[int, int] | None:
+    """Return the first and the last release year in the database, or None if it has no years."""
+    first, last = conn.execute("SELECT MIN(year), MAX(year) FROM movies").fetchone()
+    return (first, last) if first is not None else None
 
 def find_movies_by_title(conn: sqlite3.Connection, title: str, limit: int = 5) -> list[int]:
     """Return ids of films with this exact title, or else titles that contain it."""

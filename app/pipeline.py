@@ -7,7 +7,7 @@ from openai import OpenAI
 from app.config import Settings
 from app.intent import IntentType, parse_intent
 from app.llm import classify_intent, generate_answer
-from app.retrieval import list_genres, retrieve
+from app.retrieval import list_genres, retrieve, year_range
 from app.schemas import ChatResponse, MovieOut
 
 logger = logging.getLogger(__name__)
@@ -30,8 +30,11 @@ def answer_question(
     # Step 2: find the films with a fixed query.
     movies = retrieve(conn, intent)
 
+
     # Step 3: write the answer from those films.
-    answer, used_llm = generate_answer(question, intent, movies, settings, client)
+    # When nothing was found, the reply can tell the user which years the data covers.
+    data_years = year_range(conn) if not movies else None
+    answer, used_llm = generate_answer(question, intent, movies, settings, client, data_years)
 
     # Log what happened, but not the user's text, which could contain personal details.
     logger.info("intent=%s movies=%s used_llm=%s", intent.type.value, len(movies), used_llm)
