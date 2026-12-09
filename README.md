@@ -18,9 +18,11 @@ The API also runs with no LLM at all. In that case it answers with plain templat
 
    ```bash
    python -m venv .venv
-   source .venv/bin/activate        # Windows: .venv\Scripts\activate
+   source .venv/bin/activate
    pip install -r requirements.txt
    ```
+
+   On Windows, activate with `.venv\Scripts\activate`.
 
 2. Download the TMDB 5000 dataset into `data/`:
 
@@ -121,7 +123,7 @@ no model and no network.
 
 In these samples the `movies` list is shortened to titles. In a real reply each
 entry is a full record: id, title, year, overview, genres, directors, cast,
-rating and votes. The wording of LLM answers varies slightly between runs.
+rating and votes. The wording of LLM answers varies between runs.
 
 ### 1. A recommendation by genre and year
 
@@ -132,12 +134,17 @@ curl -X POST http://127.0.0.1:8000/chat -H "Content-Type: application/json" \
 
 ```json
 {
-  "answer": "Recommended action movies from 2015: \n- Furious 7 (2015) directed by James Wan, starring Vin Diesel, Paul Walker, Dwayne Johnson, Michelle Rodriguez, Tyrese Gibson, 7.3/10. A family of criminals is pursued by a lethal assassin.\n- Mad Max: Fury Road (2015) directed by George Miller, starring Tom Hardy, Charlize Theron, Nicholas Hoult, Hugh Keays-Byrne, Josh Helman, 7.2/10. A post-apocalyptic tale of survival and rebellion.\n- Avengers: Age of Ultron (2015) directed by Joss Whedon, starring Robert Downey Jr., Chris Hemsworth, Mark Ruffalo, Chris Evans, Scarlett Johansson, 7.3/10. Heroes fight against a new villainous threat.\nWould you like to know more about any of these movies?",
+  "answer": "Recommended action movies from 2015: \n- Avenger's Age of Ultron (2015) - Joss Whedon - Robert Downey Jr., Chris Hemsworth, Mark Ruffalo, Chris Evans, Scarlett Johansson - \"When Tony Stark tries to jumpstart a dormant peacekeeping program, things go awry and Earth's Mightiest Heroes are put to the ultimate test.\"\n- Furious 7 (2015) - James Wan - Vin Diesel, Paul Walker, Dwayne Johnson, Michelle Rodriguez, Tyrese Gibson - \"Deckard Shaw seeks revenge against Dominic Toretto and his family for his comatose brother.\"\n- Mad Max: Fury Road (2015) - George Miller - Tom Hardy, Charlize Theron, Nicholas Hoult, Hugh Keays-Byrne, Josh Helman - \"An apocalyptic story set in the furthest reaches of our planet, in a stark desert landscape where humanity is broken, and most everyone is crazed fighting for the necessities of life.\"\nYou can also ask: What is the plot of Mad Max: Fury Road and why is it rated so highly?",
   "intent": {"type": "recommend", "title": null, "genre": "Action", "year": 2015, "person": null, "limit": 5},
   "movies": ["Baahubali: The Beginning", "Avengers: Age of Ultron", "Furious 7", "Southpaw", "Mad Max: Fury Road"],
   "used_llm": true
 }
 ```
+
+The answer text is the model's own wording. In this run it misspelt the first
+title ("Avenger's" for "Avengers:") and left out the ratings. The grounding
+check passed because the other titles match; see "Grounding check" under
+limitations. The `movies` field always holds the exact database rows.
 
 ### 2. A question the rules do not cover
 
@@ -151,7 +158,7 @@ curl -X POST http://127.0.0.1:8000/chat -H "Content-Type: application/json" \
 
 ```json
 {
-  "answer": "Christopher Nolan directed Inception, The Dark Knight, Interstellar, The Dark Knight Rises, and Batman Begins.",
+  "answer": "Christopher Nolan directed \"Inception\" (2010), \"The Dark Knight\" (2008), \"Interstellar\" (2014), \"The Dark Knight Rises\" (2012), and \"Batman Begins\" (2005). You can also ask: What is the plot of \"Interstellar\"?",
   "intent": {"type": "by_person", "title": null, "genre": null, "year": null, "person": "Christopher Nolan", "limit": 5},
   "movies": ["Inception", "The Dark Knight", "Interstellar", "The Dark Knight Rises", "Batman Begins"],
   "used_llm": true
@@ -160,7 +167,8 @@ curl -X POST http://127.0.0.1:8000/chat -H "Content-Type: application/json" \
 
 ### 3. Nothing found
 
-The dataset ends in 2017, so this question has no matches. The LLM is not called,
+The dataset ends in 2017, so this question has no matches. The reply names the
+years the data covers, which are read from the database. The LLM is not called,
 so it cannot invent films.
 
 ```bash
@@ -170,7 +178,7 @@ curl -X POST http://127.0.0.1:8000/chat -H "Content-Type: application/json" \
 
 ```json
 {
-  "answer": "I could not find any films in my data that match your question. Would you like to try another one?",
+  "answer": "I could not find any films from 2020. My data covers films released from 1916 to 2017. Please ask again with a year in that range.",
   "intent": {"type": "recommend", "title": null, "genre": "Action", "year": 2020, "person": null, "limit": 5},
   "movies": [],
   "used_llm": false
@@ -192,10 +200,11 @@ curl -X POST http://127.0.0.1:8000/chat -H "Content-Type: application/json" \
   "used_llm": false
 }
 ```
+
 ## Approach
 
-Each question goes through three steps. The database supplies the facts, and
-the LLM supplies the wording.
+Each question goes through three steps, followed by a check. The database
+supplies the facts, and the LLM supplies the wording.
 
 ```
 question
@@ -227,6 +236,7 @@ app/
   schema.sql        table definitions
   ingest.py         loads the CSV files into SQLite
   download_data.py  downloads the dataset
+  evaluate.py       measures the full pipeline on the evaluation set
   config.py         settings from environment variables
 tests/              unit tests, integration tests and a small evaluation set
 ```
@@ -238,9 +248,10 @@ tests/              unit tests, integration tests and a small evaluation set
 | TMDB 5000 dataset | It has plot, cast and director; MovieLens small does not | One average rating per film, not individual user ratings |
 | Rules first, LLM as fallback for intents | Rules are fast, free, repeatable and easy to test | Rules miss unusual phrasings |
 | A fixed SQL query per intent | Exact, complete results, and no SQL injection risk | Each new kind of question needs a new query |
-| LLM output validated with Pydantic | The model can return anything; only a known intent is accepted | A rejected classification is treated as out of scope |
+| LLM output validated with Pydantic | The model can return anything; only a known intent is accepted | A rejected classification is dropped, and the result of the rules stands |
 | A clarifying reply for unclear film questions | A film question with nothing to search on gets a question back, not a refusal | The detection is simple: a film word in the question, or an LLM classification with no title or name |
 | No LLM call when out of scope or nothing is found | There are no facts to ground on, so a fixed reply is safer and free | Those replies are less conversational |
+| A "nothing found" reply that names the data range | The user learns why the result is empty and what to ask instead | It explains a year outside the data, not a misspelt title |
 | Grounding check with a template fallback | An answer that names none of the retrieved films is discarded | The check is simple; see limitations |
 | Read-only database connection in the API | The API cannot change data, even with a bug | None for this use |
 | OpenAI-compatible client, local model by default | Free to run, and the model can be swapped by settings | A small local model writes simpler answers |
@@ -266,11 +277,35 @@ was answered as out of scope; it now gets a clarifying question instead.
 
 ## Evaluation
 
-`tests/eval_questions.json` holds 12 labelled questions. The rule-based parser
-alone gets 11 of 12 right (92%). The one miss is a phrasing the rules do not
-cover, which is what the LLM fallback is for: with the local model switched on,
-the full pipeline gets all 12 right. The test fails if rule accuracy drops
-below 80%.
+`tests/eval_questions.json` holds 12 labelled questions. Two things use it.
+
+**A test for the rules.** The rule-based parser alone gets 11 of 12 right
+(92%). The one miss is a phrasing the rules do not cover, which is what the LLM
+fallback is for. The test fails if rule accuracy drops below 80%.
+
+**A script for the full pipeline.** It runs the same questions through the
+whole pipeline, with the real database and the real model:
+
+```bash
+python -m app.evaluate
+```
+
+It is a script and not a test, because it needs the model, takes seconds and
+can vary between runs. Set `LLM_ENABLED=false` in the environment to measure
+the rules alone. Results on a MacBook Pro with the default local model:
+
+| Measure | Rules only | Rules + LLM |
+| --- | --- | --- |
+| Intent correct | 11 of 12 (92%) | 12 of 12 (100%) |
+| Answers written by the LLM | 0 | 9, all passed the grounding check |
+| Fallbacks to the template after an LLM failure | 0 | 0 |
+| Time per question | under 0.1 s | 0.9 s average, 2.4 s slowest |
+
+With the LLM on, the other 3 replies are fixed by design: two questions are out
+of scope and one finds nothing.
+
+The set is small, and the rules were written with these questions in view. So
+the numbers are a regression check, not an estimate of real-world accuracy.
 
 ## Limitations and next steps
 
@@ -278,19 +313,33 @@ All parts of the brief are implemented. These are the deliberate limits of a
 proof of concept.
 
 - **Data range.** The dataset covers 1916 to 2017. A question about a later
-  year, such as the brief's example for 2020, returns a clear "nothing found".
-- **Four intents.** Film details, recommendations, films by a person, and out
-  of scope, plus an "unclear" reply that asks for more detail. Next: top-rated by decade, comparisons, "films like this one".
+  year, such as the brief's example for 2020, gets a reply that names the years
+  the data covers.
+- **A closed set of intents.** Film details, recommendations and films by a
+  person, plus two fixed replies: out of scope, and "unclear", which asks for
+  more detail. Next: top-rated by decade, comparisons, "films like this one".
+- **Unknown filters are ignored.** The rules understand a genre, a single year
+  and a name. A filter they do not know, such as "from the 90s", is dropped
+  without a warning; the `intent` field in the reply shows which filters were
+  used. Next: decades and ranges, and a reply that says which part was not
+  understood.
 - **Ranking.** Recommendations ignore films with fewer than 50 votes and sort
   by average rating. Next: a weighted rating that balances score and votes.
 - **Grounding check.** It confirms the answer mentions a retrieved film. It
-  does not verify every claim. Next: check each stated fact against the rows.
-- **No conversation memory.** Every request stands alone. Follow-up questions
-  and explicit confirmation need session state.
+  does not verify every claim, and a small model can still misspell a title, as
+  sample 1 shows. Next: check each film and each stated fact against the rows.
+- **No conversation memory.** Every request stands alone, so each LLM answer
+  ends with a suggestion that is a complete question. Follow-up questions and
+  explicit confirmation need session state.
 - **No semantic search.** Questions about meaning, such as "a film about
   dreams", need vector search over the plot overviews, combined with the SQL
   filters.
-- **Evaluation.** The set measures the rule parser only. Next: run it through
-  the full pipeline with the model on, and add answer-quality checks.
+- **Evaluation.** The set is small, it checks the intent only, and the rules
+  were written with it in view. Next: a larger held-out set, the expected films
+  for each question, and answer-quality checks.
+- **Latency.** A typical question takes about a second locally. In the worst
+  case two model calls run, each with a 20-second time-out and one retry,
+  before the template answer is used. Next: one time budget for the whole
+  request, and streaming.
 - **Not production-ready.** No authentication, rate limiting or container;
   film details are fetched with several small queries per film.
