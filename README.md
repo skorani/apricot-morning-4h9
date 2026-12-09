@@ -13,19 +13,23 @@ to word the answer.
 The API also runs with no LLM at all. In that case it answers with plain templates.
 
 ## Setup
-
-1. Create a virtual environment and install the dependencies. Check first that
+1. Create and activate a virtual environment. Check first that
    `python3 --version` prints 3.11 or later.
 
    ```bash
    python3 -m venv .venv
    source .venv/bin/activate
-   pip install -r requirements.txt
    ```
 
    On Windows, use `python -m venv .venv` and activate with `.venv\Scripts\activate`.
 
-2. Download the TMDB 5000 dataset into `data/`:
+2. Install the dependencies. Every later step needs them.
+
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+3. Download the TMDB 5000 dataset into `data/`:
 
    ```bash
    python -m app.download_data
@@ -35,7 +39,7 @@ The API also runs with no LLM at all. In that case it answers with plain templat
    [TMDB 5000 Movie Dataset](https://www.kaggle.com/datasets/tmdb/tmdb-movie-metadata)
    by hand and put `tmdb_5000_movies.csv` and `tmdb_5000_credits.csv` in `data/`.
 
-3. Load the data into SQLite:
+4. Load the data into SQLite:
 
    ```bash
    python -m app.ingest
@@ -48,13 +52,13 @@ The API also runs with no LLM at all. In that case it answers with plain templat
    Release years run from 1916 to 2017
    ```
 
-4. Create your settings file:
+5. Create your settings file:
 
    ```bash
    cp .env.example .env
    ```
 
-5. Optional: start a local LLM. The first run downloads the model (about 2 GB):
+6. Optional: start a local LLM. The first run downloads the model (about 2 GB):
 
    ```bash
    llama-server -hf Qwen/Qwen2.5-3B-Instruct-GGUF:Q4_K_M --port 8080
